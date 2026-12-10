@@ -119,7 +119,11 @@ def verify_token(
     iat = data.get("iat")
     exp = data.get("exp")
 
-    if not all(isinstance(v, str) and v for v in (room_id, participant_id, display_name)):
+    if not isinstance(room_id, str) or not room_id:
+        raise AuthError("Token missing required identity claims.")
+    if not isinstance(participant_id, str) or not participant_id:
+        raise AuthError("Token missing required identity claims.")
+    if not isinstance(display_name, str) or not display_name:
         raise AuthError("Token missing required identity claims.")
     if role not in {"host", "member"}:
         raise AuthError("Invalid role claim.")
@@ -133,11 +137,12 @@ def verify_token(
     if expected_room_id is not None and room_id != expected_room_id:
         raise AuthError("Token does not belong to the requested room.")
 
+    role_value: ParticipantRole = "host" if role == "host" else "member"
     return TokenClaims(
         room_id=room_id,
         participant_id=participant_id,
         display_name=display_name,
-        role=role,  # type: ignore[arg-type]
+        role=role_value,
         iat=iat,
         exp=exp,
     )

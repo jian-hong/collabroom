@@ -12,6 +12,32 @@ from collabroom.auth import AuthError, issue_token, verify_token
 SECRET = "unit-test-hmac-secret-key-0123456789"
 
 
+def test_issue_token_rejects_empty_secret_and_invalid_ttl() -> None:
+    with pytest.raises(ValueError):
+        issue_token(
+            secret_key="",
+            room_id="r",
+            participant_id="p",
+            display_name="A",
+        )
+    with pytest.raises(ValueError):
+        issue_token(
+            secret_key=SECRET,
+            room_id="r",
+            participant_id="p",
+            display_name="A",
+            ttl_seconds=0,
+        )
+    with pytest.raises(ValueError):
+        issue_token(
+            secret_key=SECRET,
+            room_id="r",
+            participant_id="p",
+            display_name="A",
+            role="admin",  # type: ignore[arg-type]
+        )
+
+
 def test_issue_and_verify_token_roundtrip() -> None:
     token = issue_token(
         secret_key=SECRET,

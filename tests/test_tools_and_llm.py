@@ -11,13 +11,22 @@ import pytest
 
 from collabroom.backlog import BACKLOG_ITEMS, sync_backlog_issues
 from collabroom.db import RoomStore
-from collabroom.llm import OpenAIChatBackend, StubChatBackend
+from collabroom.llm import OpenAIChatBackend, StubChatBackend, should_trigger_ai, strip_ai_prefix
 from collabroom.tools import (
     ToolContext,
     ToolExecutionError,
     execute_workspace_tool,
     safe_calculate,
 )
+
+
+def test_strip_ai_prefix_and_trigger_rules() -> None:
+    assert strip_ai_prefix("@ai hello") == "hello"
+    assert strip_ai_prefix("/ai") == "Give a quick workspace summary."
+    assert strip_ai_prefix("plain") == "plain"
+    assert should_trigger_ai("hi", True) is True
+    assert should_trigger_ai("@ai now", False) is True
+    assert should_trigger_ai("hello", False) is False
 
 
 def test_safe_calculate_evaluates_arithmetic_and_functions() -> None:
@@ -116,6 +125,12 @@ async def test_scratchpad_and_file_excerpt_tools(tmp_path: Path) -> None:
     )
     with pytest.raises(ToolExecutionError, match="containment"):
         await execute_workspace_tool("read_file_excerpt", {"filename_or_id": "bad1"}, ctx)
+
+    listed = json.loads(await execute_workspace_tool("list_files", {}, ctx))
+    assert listed["count"] >= 1
+    summary = json.loads(await execute_workspace_tool("room_summary", {}, ctx))
+    assert summary["room_name"] == "Design Sync"
+    assert summary["file_count"] >= 1
 
 
 async def test_stub_backend_runs_calculation_and_scratchpad_tools(tmp_path: Path) -> None:

@@ -40,6 +40,12 @@ _SAFE_FUNCS: dict[str, Callable[..., Any]] = {
 }
 
 
+def _as_number(value: object) -> float | int:
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        raise ToolExecutionError("Expression produced a non-numeric result.")
+    return value
+
+
 def _eval_ast_node(node: ast.AST, depth: int = 0) -> float | int:
     if depth > 32:
         raise ToolExecutionError("Expression nesting is too deep.")
@@ -52,18 +58,19 @@ def _eval_ast_node(node: ast.AST, depth: int = 0) -> float | int:
     ):
         return node.value
     if isinstance(node, ast.UnaryOp) and type(node.op) in _UNARY_OPS:
-        return _UNARY_OPS[type(node.op)](_eval_ast_node(node.operand, depth + 1))
+        return _as_number(_UNARY_OPS[type(node.op)](_eval_ast_node(node.operand, depth + 1)))
     if isinstance(node, ast.BinOp):
         left = _eval_ast_node(node.left, depth + 1)
         right = _eval_ast_node(node.right, depth + 1)
         if isinstance(node.op, ast.Pow):
             if abs(right) > 1000:
                 raise ToolExecutionError("Exponent magnitude exceeds limit (1000).")
-            return float(left**right) if isinstance(left, float) or right < 0 else left**right
+            powered = left**right
+            return _as_number(float(powered) if isinstance(left, float) or right < 0 else powered)
         op_fn = _BINARY_OPS.get(type(node.op))
         if op_fn is None:
             raise ToolExecutionError(f"Unsupported binary operator: {type(node.op).__name__}")
-        return op_fn(left, right)
+        return _as_number(op_fn(left, right))
     if isinstance(node, ast.Tuple | ast.List):
         raise ToolExecutionError("Collection literals are only supported inside sum().")
     if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
@@ -78,7 +85,7 @@ def _eval_ast_node(node: ast.AST, depth: int = 0) -> float | int:
             values = [_eval_ast_node(el, depth + 1) for el in node.args[0].elts]
             return sum(values)
         args = [_eval_ast_node(arg, depth + 1) for arg in node.args]
-        return fn(*args)
+        return _as_number(fn(*args))
     raise ToolExecutionError(f"Disallowed syntax in expression: {type(node).__name__}")
 
 

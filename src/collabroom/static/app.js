@@ -31,6 +31,7 @@ const el = {
   llmModePill: document.getElementById("llm-mode-pill"),
   toggleLockBtn: document.getElementById("toggle-lock-btn"),
   leaveRoomBtn: document.getElementById("leave-room-btn"),
+  exportMdLink: document.getElementById("export-md-link"),
   presenceCount: document.getElementById("presence-count"),
   presenceList: document.getElementById("presence-list"),
   wsStatus: document.getElementById("ws-status"),
@@ -264,6 +265,9 @@ function renderInitialSnapshot(snapshot) {
     el.youBadge.textContent = `${state.you.display_name} (${state.you.role})`;
   }
   el.inviteCodeText.textContent = snapshot.room.invite_code;
+  if (el.exportMdLink && state.roomId && state.token) {
+    el.exportMdLink.href = `/api/rooms/${encodeURIComponent(state.roomId)}/export?format=md&token=${encodeURIComponent(state.token)}`;
+  }
 
   if (snapshot.capabilities) {
     el.llmModePill.textContent = snapshot.capabilities.model;

@@ -26,6 +26,12 @@ class Settings:
     openai_api_key: str | None = None
     openai_base_url: str = "https://api.openai.com/v1"
     openai_model: str = "gpt-4o-mini"
+    message_rate: float = 8.0
+    message_burst: float = 16.0
+    ai_rate: float = 1.0
+    ai_burst: float = 3.0
+    upload_rate: float = 1.0
+    upload_burst: float = 3.0
 
     @property
     def effective_llm_mode(self) -> EffectiveLLMMode:
@@ -38,7 +44,13 @@ class Settings:
     @classmethod
     def from_env(cls) -> Settings:
         raw_mode = os.getenv("COLLABROOM_LLM_MODE", "auto").strip().lower()
-        llm_mode: LLMMode = raw_mode if raw_mode in {"auto", "openai", "stub"} else "auto"  # type: ignore[assignment]
+        llm_mode: LLMMode
+        if raw_mode == "openai":
+            llm_mode = "openai"
+        elif raw_mode == "stub":
+            llm_mode = "stub"
+        else:
+            llm_mode = "auto"
         api_key = os.getenv("OPENAI_API_KEY", "").strip() or None
         secret = os.getenv("COLLABROOM_SECRET_KEY", "").strip() or _PROCESS_FALLBACK_SECRET
         return cls(
@@ -54,4 +66,10 @@ class Settings:
             openai_api_key=api_key,
             openai_base_url=os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/"),
             openai_model=os.getenv("COLLABROOM_MODEL", "gpt-4o-mini").strip() or "gpt-4o-mini",
+            message_rate=float(os.getenv("COLLABROOM_MESSAGE_RATE", "8")),
+            message_burst=float(os.getenv("COLLABROOM_MESSAGE_BURST", "16")),
+            ai_rate=float(os.getenv("COLLABROOM_AI_RATE", "1")),
+            ai_burst=float(os.getenv("COLLABROOM_AI_BURST", "3")),
+            upload_rate=float(os.getenv("COLLABROOM_UPLOAD_RATE", "1")),
+            upload_burst=float(os.getenv("COLLABROOM_UPLOAD_BURST", "3")),
         )

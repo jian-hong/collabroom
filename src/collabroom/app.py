@@ -20,14 +20,16 @@ from fastapi import (
     WebSocketDisconnect,
     status,
 )
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from collabroom.auth import AuthError, TokenClaims, issue_token, verify_token
 from collabroom.config import Settings
 from collabroom.db import RoomStore
+from collabroom.export import ExportError, export_room_transcript
 from collabroom.llm import build_llm_backend, should_trigger_ai
 from collabroom.presence import RoomHub
+from collabroom.rate_limit import RoomRateLimiter
 from collabroom.schemas import (
     CreateRoomRequest,
     JoinRoomRequest,
@@ -61,6 +63,14 @@ def create_app(
     cfg.upload_dir.mkdir(parents=True, exist_ok=True)
     store = RoomStore(cfg.database_path)
     hub = RoomHub(store)
+    limiter = RoomRateLimiter(
+        message_rate=cfg.message_rate,
+        message_burst=cfg.message_burst,
+        ai_rate=cfg.ai_rate,
+        ai_burst=cfg.ai_burst,
+        upload_rate=cfg.upload_rate,
+        upload_burst=cfg.upload_burst,
+    )
     llm_backend = build_llm_backend(cfg, http_client=http_client)
 
     app = FastAPI(
@@ -116,6 +126,21 @@ def create_app(
                 detail="Participant is not registered in this room.",
             )
         return claims
+
+    def _enforce_rate(room_id: str, participant_id: str, action: str) -> None:
+        decision = limiter.check(room_id=room_id, participant_id=participant_id, action=action)
+        if decision.allowed:
+            return
+        retry = max(1, int(decision.retry_after_seconds + 0.999))
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail={
+                "error": "rate_limited",
+                "action": action,
+                "retry_after": retry,
+            },
+            headers={"Retry-After": str(retry)},
+        )
 
     def _room_snapshot(room_id: str) -> dict[str, Any]:
         room = _require_room(room_id)
@@ -264,7 +289,7 @@ def create_app(
         host_name = body.display_name.strip()
         if not room_name or not host_name:
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="Room name and display name must not be blank.",
             )
         room, host = store.create_room(name=room_name, host_name=host_name)
@@ -300,7 +325,7 @@ def create_app(
         display_name = body.display_name.strip()
         if not display_name:
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="Display name must not be blank.",
             )
         room = store.get_room_by_invite(body.invite_code)
@@ -387,6 +412,31 @@ def create_app(
         await hub.broadcast(room_id, {"type": "room.state", "state": state_snapshot})
         return {"state": state_snapshot}
 
+    @app.get("/api/rooms/{room_id}/export")
+    async def export_room(
+        room_id: str,
+        claims: Annotated[TokenClaims, Depends(_authenticate)],
+        format: Annotated[str, Query()] = "md",
+    ) -> Response:
+        del claims
+        fmt = format.strip().lower()
+        if fmt not in {"md", "json"}:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="format must be 'md' or 'json'.",
+            )
+        try:
+            filename, media_type, body = export_room_transcript(
+                store, room_id, "json" if fmt == "json" else "md"
+            )
+        except ExportError as exc:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+        return Response(
+            content=body,
+            media_type=media_type,
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        )
+
     @app.put("/api/rooms/{room_id}/scratchpad")
     async def put_scratchpad(
         room_id: str,
@@ -430,6 +480,7 @@ def create_app(
             machine.assert_can_collaborate()
         except RoomActionForbiddenError as exc:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+        _enforce_rate(room_id, claims.participant_id, "upload")
 
         safe_name = sanitize_filename(file.filename)
         file_id = uuid.uuid4().hex[:12]
@@ -515,11 +566,12 @@ def create_app(
             machine.assert_can_collaborate()
         except RoomActionForbiddenError as exc:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+        _enforce_rate(room_id, claims.participant_id, "message")
 
         text = body.content.strip()
         if not text:
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="Message content must not be blank.",
             )
         user_msg = store.add_message(
@@ -532,6 +584,7 @@ def create_app(
         await hub.broadcast(room_id, {"type": "chat.message", "message": user_msg})
         assistant_msg: dict[str, Any] | None = None
         if should_trigger_ai(text, body.ask_ai):
+            _enforce_rate(room_id, claims.participant_id, "ai")
             assistant_msg = await _run_shared_ai_turn(room_id, text, claims.display_name)
         return {"message": user_msg, "assistant_message": assistant_msg}
 
@@ -623,6 +676,22 @@ def create_app(
                         )
                         continue
                     ask_ai = bool(event.get("ask_ai", False))
+                    msg_decision = limiter.check(
+                        room_id=room_id,
+                        participant_id=claims.participant_id,
+                        action="message",
+                    )
+                    if not msg_decision.allowed:
+                        await websocket.send_json(
+                            {
+                                "type": "error",
+                                "detail": "rate_limited",
+                                "retry_after": max(
+                                    1, int(msg_decision.retry_after_seconds + 0.999)
+                                ),
+                            }
+                        )
+                        continue
                     user_msg = store.add_message(
                         room_id=room_id,
                         sender_id=claims.participant_id,
@@ -632,6 +701,22 @@ def create_app(
                     )
                     await hub.broadcast(room_id, {"type": "chat.message", "message": user_msg})
                     if should_trigger_ai(content, ask_ai):
+                        ai_decision = limiter.check(
+                            room_id=room_id,
+                            participant_id=claims.participant_id,
+                            action="ai",
+                        )
+                        if not ai_decision.allowed:
+                            await websocket.send_json(
+                                {
+                                    "type": "error",
+                                    "detail": "rate_limited",
+                                    "retry_after": max(
+                                        1, int(ai_decision.retry_after_seconds + 0.999)
+                                    ),
+                                }
+                            )
+                            continue
                         await _run_shared_ai_turn(room_id, content, claims.display_name)
                 elif event_type == "scratchpad.update":
                     pad_text = str(event.get("content", ""))

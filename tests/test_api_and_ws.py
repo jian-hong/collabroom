@@ -113,6 +113,8 @@ async def test_websocket_join_presence_and_shared_chat(live_server: LiveServer) 
             online_names = {p["display_name"] for p in presence_evt["participants"] if p["online"]}
             assert online_names == {"Alice", "Bob"}
 
+            await ws_alice.send(json.dumps({"type": "ping"}))
+            await _recv_until(ws_alice, lambda e: e["type"] == "pong")
             await ws_alice.send(
                 json.dumps(
                     {"type": "chat.send", "content": "Hey Bob, ready to review?", "ask_ai": False}

@@ -186,11 +186,15 @@ class OpenAIChatBackend:
         if self._http_client is not None:
             resp = await self._http_client.post(url, headers=headers, json=payload, timeout=45.0)
             resp.raise_for_status()
-            return resp.json()
-        async with httpx.AsyncClient(timeout=45.0) as client:
-            resp = await client.post(url, headers=headers, json=payload)
-            resp.raise_for_status()
-            return resp.json()
+            data: object = resp.json()
+        else:
+            async with httpx.AsyncClient(timeout=45.0) as client:
+                resp = await client.post(url, headers=headers, json=payload)
+                resp.raise_for_status()
+                data = resp.json()
+        if not isinstance(data, dict):
+            raise TypeError("LLM response must be a JSON object.")
+        return data
 
     async def run_turn(
         self,
