@@ -1,0 +1,28 @@
+name: Feature request
+description: Propose an enhancement
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: Check [ROADMAP.md](../../ROADMAP.md) first. Items marked `good first issue` are especially welcome.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What is hard or missing today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: How should collabroom change?
+    validations:
+      required: true
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Scope
+      options:
+        - label: I am willing to open a pull request
+        - label: This should stay local/offline-friendly (no required API keys)

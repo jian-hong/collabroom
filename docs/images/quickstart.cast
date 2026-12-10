@@ -1,0 +1,8 @@
+{"version": 2, "width": 80, "height": 24, "timestamp": 1796892152, "idle_time_limit": 1.0, "env": {"SHELL": "/bin/bash", "TERM": "xterm-256color"}, "title": "collabroom quickstart"}
+[0.004155, "o", "+ python3 -m venv .venv\r\n+ . .venv/bin/activate\r\n+ pip install -e .\r\n"]
+[2.436204, "o", "    Found existing installation: collabroom 0.1.0\r\n    Uninstalling collabroom-0.1.0:\r\n      Successfully uninstalled collabroom-0.1.0\r\nSuccessfully installed collabroom-0.1.0\r\n+ COLLABROOM_LLM_MODE=stub collabroom --host 127.0.0.1 --port 8010\r\n"]
+[2.752879, "o", "+ curl -sS http://127.0.0.1:8010/api/health\r\n"]
+[2.753386, "o", "{\"status\":\"ok\",\"llm_mode\":\"stub\",\"max_upload_bytes\":1048576}"]
+[2.753572, "o", "\r\n+ curl -sS -X POST http://127.0.0.1:8010/api/rooms -H 'Content-Type: application/json' -d '{\"name\":\"Cast Room\",\"display_name\":\"Alice\"}'\r\n"]
+[2.7673, "o", "{'room': 'Cast Room', 'invite': '4B99-KUUC'}\r\n"]
+[2.769931, "o", "\r\noffline stub is up with zero API keys\r\n"]

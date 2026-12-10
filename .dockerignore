@@ -1,0 +1,14 @@
+.git
+.github
+.venv
+venv
+node_modules
+data
+tests
+docs
+*.db
+*.db-shm
+*.db-wal
+.pytest_cache
+.ruff_cache
+.env
