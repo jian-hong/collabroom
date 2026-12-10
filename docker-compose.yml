@@ -1,0 +1,19 @@
+services:
+  collabroom:
+    build: .
+    ports:
+      - "${COLLABROOM_PORT:-8000}:8000"
+    environment:
+      COLLABROOM_DB_PATH: /data/collabroom.db
+      COLLABROOM_UPLOAD_DIR: /data/uploads
+      COLLABROOM_MAX_UPLOAD_BYTES: ${COLLABROOM_MAX_UPLOAD_BYTES:-1048576}
+      COLLABROOM_LLM_MODE: ${COLLABROOM_LLM_MODE:-auto}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      COLLABROOM_MODEL: ${COLLABROOM_MODEL:-gpt-4o-mini}
+    volumes:
+      - collabroom_data:/data
+    restart: unless-stopped
+
+volumes:
+  collabroom_data:

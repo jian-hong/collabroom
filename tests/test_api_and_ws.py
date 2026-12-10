@@ -9,8 +9,9 @@ from typing import Any
 import httpx
 import pytest
 import websockets
-from tests.conftest import LiveServer
 from websockets.exceptions import ConnectionClosed
+
+from tests.conftest import LiveServer
 
 
 async def _recv_until(
@@ -234,6 +235,22 @@ async def test_file_upload_cap_download_and_live_broadcast(live_server: LiveServ
             )
             assert downloaded.status_code == 200
             assert downloaded.content == valid_payload
+
+
+async def test_static_frontend_and_health_endpoints(live_server: LiveServer) -> None:
+    async with httpx.AsyncClient(base_url=live_server.http_url) as client:
+        health = await client.get("/api/health")
+        assert health.status_code == 200
+        assert health.json()["llm_mode"] == "stub"
+
+        index = await client.get("/")
+        assert index.status_code == 200
+        assert "collabroom" in index.text
+        assert "/static/app.js" in index.text
+
+        script = await client.get("/static/app.js")
+        assert script.status_code == 200
+        assert "WebSocket" in script.text
 
 
 async def test_websocket_rejects_invalid_token(live_server: LiveServer) -> None:

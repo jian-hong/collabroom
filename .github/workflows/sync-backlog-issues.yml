@@ -1,0 +1,33 @@
+name: Sync Backlog Issues
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "ROADMAP.md"
+      - "src/collabroom/backlog.py"
+      - "scripts/sync_backlog_issues.py"
+      - ".github/workflows/sync-backlog-issues.yml"
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  sync-issues:
+    name: Ensure roadmap backlog issues exist
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Sync backlog items to GitHub Issues
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PYTHONPATH: src
+        run: python scripts/sync_backlog_issues.py --repo "${{ github.repository }}"

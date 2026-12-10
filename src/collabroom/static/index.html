@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>collabroom -- Multiplayer AI Workspace</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div id="lobby-view" class="lobby-shell">
+    <header class="lobby-header">
+      <div class="brand-row">
+        <span class="brand-mark">CR</span>
+        <h1>collabroom</h1>
+      </div>
+      <p class="pitch">A small multiplayer AI workspace: shared session, shared tools, live presence.</p>
+      <div class="disclaimer-banner" role="note">
+        <strong>Local demo notice:</strong> Run locally on trusted networks and bring your own OpenAI-compatible API key, or use the default offline stub assistant (no key required).
+      </div>
+    </header>
+
+    <main class="lobby-grid">
+      <section class="panel lobby-card">
+        <h2>Create a Room</h2>
+        <p class="muted">Start a fresh workspace and share the generated invite code.</p>
+        <form id="create-room-form" class="stack-form">
+          <label>
+            <span>Room Name</span>
+            <input id="create-room-name" name="name" type="text" maxlength="80" placeholder="Sprint Planning" required />
+          </label>
+          <label>
+            <span>Your Display Name</span>
+            <input id="create-display-name" name="display_name" type="text" maxlength="40" placeholder="Alice" required />
+          </label>
+          <button type="submit" class="btn btn-primary">Create Room</button>
+        </form>
+      </section>
+
+      <section class="panel lobby-card">
+        <h2>Join with Invite Code</h2>
+        <p class="muted">Enter an 8-character invite code from a room host.</p>
+        <form id="join-room-form" class="stack-form">
+          <label>
+            <span>Invite Code</span>
+            <input id="join-invite-code" name="invite_code" type="text" maxlength="16" placeholder="K7P4-9M2X" required />
+          </label>
+          <label>
+            <span>Your Display Name</span>
+            <input id="join-display-name" name="display_name" type="text" maxlength="40" placeholder="Bob" required />
+          </label>
+          <button type="submit" class="btn btn-secondary">Join Room</button>
+        </form>
+      </section>
+    </main>
+
+    <p id="lobby-error" class="error-banner hidden" role="alert"></p>
+  </div>
+
+  <div id="workspace-view" class="workspace-shell hidden">
+    <header class="topbar">
+      <div class="topbar-left">
+        <span class="brand-mark small">CR</span>
+        <div>
+          <h1 id="room-title" class="room-title">Room</h1>
+          <span id="you-badge" class="sub-meta"></span>
+        </div>
+      </div>
+
+      <div class="topbar-center">
+        <button id="copy-invite-btn" type="button" class="pill pill-invite" title="Click to copy invite code">
+          Invite: <strong id="invite-code-text">----</strong>
+        </button>
+        <span id="room-state-pill" class="pill pill-state">idle</span>
+        <span id="llm-mode-pill" class="pill pill-muted">stub-local</span>
+      </div>
+
+      <div class="topbar-right">
+        <button id="toggle-lock-btn" type="button" class="btn btn-ghost btn-sm hidden">Lock Joins</button>
+        <button id="leave-room-btn" type="button" class="btn btn-ghost btn-sm">Leave</button>
+      </div>
+    </header>
+
+    <main class="workspace-grid">
+      <aside class="panel presence-pane">
+        <div class="pane-header">
+          <h2>Presence</h2>
+          <span id="presence-count" class="badge">0 online</span>
+        </div>
+        <ul id="presence-list" class="presence-list"></ul>
+      </aside>
+
+      <section class="panel timeline-pane">
+        <div class="pane-header">
+          <h2>Shared Session &amp; Live Tools</h2>
+          <span id="ws-status" class="conn-indicator">Connecting...</span>
+        </div>
+
+        <div id="timeline" class="timeline" aria-live="polite"></div>
+
+        <div class="quick-prompts">
+          <span class="quick-label">Try:</span>
+          <button type="button" class="chip" data-prompt="@ai calculate (42 * 18) + 244 and write sprint capacity to scratchpad">
+            Calc + Scratchpad
+          </button>
+          <button type="button" class="chip" data-prompt="@ai read uploaded files and write summary to scratchpad">
+            Inspect Files
+          </button>
+          <button type="button" class="chip" data-prompt="@ai room summary">
+            Room Summary
+          </button>
+        </div>
+
+        <form id="chat-form" class="composer">
+          <input
+            id="chat-input"
+            type="text"
+            maxlength="4000"
+            placeholder="Message teammates, or type @ai ... / click Ask AI"
+            autocomplete="off"
+          />
+          <button id="send-chat-btn" type="submit" class="btn btn-secondary">Send</button>
+          <button id="ask-ai-btn" type="button" class="btn btn-primary">Ask AI</button>
+        </form>
+      </section>
+
+      <aside class="side-stack">
+        <section class="panel scratchpad-pane">
+          <div class="pane-header">
+            <h2>Shared Scratchpad</h2>
+            <span id="scratchpad-meta" class="sub-meta">Rev #1</span>
+          </div>
+          <textarea
+            id="scratchpad-input"
+            class="scratchpad-editor"
+            spellcheck="false"
+            placeholder="Shared team notes and AI summaries..."
+          ></textarea>
+          <div class="pane-footer">
+            <span id="scratchpad-sync-hint" class="sub-meta">Synced live</span>
+            <button id="save-scratchpad-btn" type="button" class="btn btn-secondary btn-sm">Save Note</button>
+          </div>
+        </section>
+
+        <section class="panel files-pane">
+          <div class="pane-header">
+            <h2>Shared Files</h2>
+            <span id="upload-cap-label" class="sub-meta">Max 1.0 MB</span>
+          </div>
+          <form id="upload-form" class="upload-row">
+            <input id="file-input" type="file" required />
+            <button type="submit" class="btn btn-secondary btn-sm">Upload</button>
+          </form>
+          <p id="upload-feedback" class="sub-meta"></p>
+          <ul id="file-list" class="file-list"></ul>
+        </section>
+      </aside>
+    </main>
+  </div>
+
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>
