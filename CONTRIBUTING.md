@@ -1,44 +1,37 @@
 # Contributing to collabroom
 
-Contributions, bug reports, and small focused pull requests are welcome. Check [ROADMAP.md](ROADMAP.md) and open GitHub Issues for planned enhancements.
+Thanks for helping. Read [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) first.
 
-## Development Setup
+Look at [ROADMAP.md](ROADMAP.md) for `good first issue` and `help wanted` items, then open a GitHub Issue before large changes.
 
-1. Clone the repository and create a Python 3.11+ virtual environment:
+## Development setup
 
 ```bash
 git clone https://github.com/jian-hong/collabroom.git
 cd collabroom
 python3 -m venv .venv
-source .venv/bin/activate
+. .venv/bin/activate
 pip install -e ".[dev]"
-```
-
-2. Install the front-end linter (Node.js 20+):
-
-```bash
 npm ci
 ```
 
-## Running Checks Locally
+Author commits as **Jian Hong**.
 
-Run all checks that execute in GitHub Actions CI before opening a pull request:
+## Local checks (same as CI)
 
 ```bash
-# Python lint and formatting
 ruff check .
 ruff format --check .
-
-# Unit and live WebSocket integration tests (offline stub mode)
-COLLABROOM_LLM_MODE=stub pytest -v
-
-# Front-end JavaScript lint
+mypy
+pytest
 npm run lint
+python -m build
+python scripts/smoke_quickstart.py
 ```
 
 ## Guidelines
 
-- **Zero secrets:** Never commit API keys, tokens, `.env` files, or private data. Tests must run offline using `StubChatBackend` or `httpx.MockTransport`.
-- **Keep it small:** Prefer Python standard library modules (`sqlite3`, `hmac`, `ast`) and plain browser APIs before adding new dependencies.
-- **Explicit state & validation:** Validate inputs at REST/WebSocket boundaries, keep upload and scratchpad size caps enforced, and add unit or integration tests for new behavior.
-- **Plain ASCII docs:** Use standard ASCII punctuation (`--`, `->`) in Markdown documentation.
+- Keep the offline stub path working. CI and the README quickstart must run with zero API keys.
+- Do not commit secrets, `.env` files, or customer data.
+- Use ASCII punctuation in Markdown (`--`, `->`).
+- If you add a number to the README (latency, coverage, test count), regenerate it from a committed script under `benchmarks/` or `scripts/` and check in the raw result file.
