@@ -21,6 +21,7 @@ data/
 *.db-shm
 *.db-wal
 .env
+.collabroom_secret
 
 # OS / Editor
 .DS_Store

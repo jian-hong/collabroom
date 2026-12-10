@@ -10,7 +10,7 @@ from httpx import ASGITransport
 
 from collabroom.app import create_app, sanitize_filename
 from collabroom.cli import main
-from collabroom.config import Settings
+from collabroom.config import Settings, load_or_create_secret
 from collabroom.db import RoomStore
 from collabroom.export import export_room_transcript
 from collabroom.rate_limit import RoomRateLimiter, TokenBucket
@@ -23,7 +23,9 @@ def test_sanitize_filename_strips_paths_and_empty_names() -> None:
     assert sanitize_filename("ok-file_1.txt") == "ok-file_1.txt"
 
 
-def test_settings_from_env_stub_and_openai(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_settings_from_env_stub_and_openai(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("COLLABROOM_DB_PATH", str(tmp_path / "room.db"))
+    monkeypatch.setenv("COLLABROOM_SECRET_KEY", "test-secret")
     monkeypatch.setenv("COLLABROOM_LLM_MODE", "stub")
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     stub = Settings.from_env()
@@ -41,6 +43,19 @@ def test_settings_from_env_stub_and_openai(monkeypatch: pytest.MonkeyPatch) -> N
     monkeypatch.setenv("COLLABROOM_LLM_MODE", "nope")
     fallback = Settings.from_env()
     assert fallback.llm_mode == "auto"
+
+
+def test_secret_file_is_stable_across_from_env_calls(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    db_path = tmp_path / "data" / "room.db"
+    monkeypatch.setenv("COLLABROOM_DB_PATH", str(db_path))
+    monkeypatch.delenv("COLLABROOM_SECRET_KEY", raising=False)
+    first = Settings.from_env().secret_key
+    second = Settings.from_env().secret_key
+    third = load_or_create_secret(db_path)
+    assert first == second == third
+    assert (tmp_path / "data" / ".collabroom_secret").is_file()
 
 
 def test_cli_invokes_uvicorn(monkeypatch: pytest.MonkeyPatch) -> None:

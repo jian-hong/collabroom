@@ -11,14 +11,31 @@ from typing import Literal
 LLMMode = Literal["auto", "openai", "stub"]
 EffectiveLLMMode = Literal["openai", "stub"]
 
-_PROCESS_FALLBACK_SECRET = secrets.token_urlsafe(32)
+_SECRET_FILENAME = ".collabroom_secret"
+
+
+def load_or_create_secret(db_path: Path) -> str:
+    """Share one HMAC secret across workers by persisting it next to the SQLite file."""
+    secret_path = Path(db_path).expanduser().resolve().parent / _SECRET_FILENAME
+    if secret_path.is_file():
+        existing = secret_path.read_text(encoding="utf-8").strip()
+        if existing:
+            return existing
+    generated = secrets.token_urlsafe(32)
+    secret_path.parent.mkdir(parents=True, exist_ok=True)
+    secret_path.write_text(generated + "\n", encoding="utf-8")
+    try:
+        secret_path.chmod(0o600)
+    except OSError:
+        pass
+    return generated
 
 
 @dataclass(slots=True)
 class Settings:
     database_path: Path = field(default_factory=lambda: Path("./data/collabroom.db"))
     upload_dir: Path = field(default_factory=lambda: Path("./data/uploads"))
-    secret_key: str = field(default_factory=lambda: _PROCESS_FALLBACK_SECRET)
+    secret_key: str = field(default_factory=lambda: secrets.token_urlsafe(32))
     token_ttl_seconds: int = 86_400
     max_upload_bytes: int = 1_048_576
     max_scratchpad_chars: int = 65_536
@@ -52,9 +69,11 @@ class Settings:
         else:
             llm_mode = "auto"
         api_key = os.getenv("OPENAI_API_KEY", "").strip() or None
-        secret = os.getenv("COLLABROOM_SECRET_KEY", "").strip() or _PROCESS_FALLBACK_SECRET
+        database_path = Path(os.getenv("COLLABROOM_DB_PATH", "./data/collabroom.db"))
+        env_secret = os.getenv("COLLABROOM_SECRET_KEY", "").strip()
+        secret = env_secret or load_or_create_secret(database_path)
         return cls(
-            database_path=Path(os.getenv("COLLABROOM_DB_PATH", "./data/collabroom.db")),
+            database_path=database_path,
             upload_dir=Path(os.getenv("COLLABROOM_UPLOAD_DIR", "./data/uploads")),
             secret_key=secret,
             token_ttl_seconds=max(60, int(os.getenv("COLLABROOM_TOKEN_TTL_SECONDS", "86400"))),

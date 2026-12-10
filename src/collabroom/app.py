@@ -37,7 +37,11 @@ from collabroom.schemas import (
     UpdateLifecycleRequest,
     UpdateScratchpadRequest,
 )
-from collabroom.state_machine import InvalidStateTransitionError, RoomActionForbiddenError
+from collabroom.state_machine import (
+    InvalidStateTransitionError,
+    RoomActionForbiddenError,
+    TurnState,
+)
 from collabroom.tools import ToolContext, ToolExecutionError, execute_workspace_tool
 
 _SAFE_FILENAME_RE = re.compile(r"[^A-Za-z0-9._-]+")
@@ -256,7 +260,6 @@ def create_app(
                 await hub.broadcast(room_id, {"type": "room.state", "state": machine.snapshot()})
                 return assistant_msg
             except Exception as exc:
-                machine.abort_turn()
                 err_msg = store.add_message(
                     room_id=room_id,
                     sender_id=None,
@@ -265,8 +268,13 @@ def create_app(
                     content=f"AI backend error: {type(exc).__name__}. Check local LLM settings.",
                 )
                 await hub.broadcast(room_id, {"type": "chat.message", "message": err_msg})
-                await hub.broadcast(room_id, {"type": "room.state", "state": machine.snapshot()})
                 return err_msg
+            finally:
+                if machine.turn_state != TurnState.IDLE:
+                    machine.abort_turn()
+                    await hub.broadcast(
+                        room_id, {"type": "room.state", "state": machine.snapshot()}
+                    )
 
     @app.get("/", response_class=HTMLResponse, include_in_schema=False)
     async def index() -> HTMLResponse:

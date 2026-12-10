@@ -294,7 +294,8 @@ async def execute_workspace_tool(
         if not file_path.is_relative_to(room_root) or not file_path.is_file():
             raise ToolExecutionError("Stored file path failed containment check.")
 
-        raw_bytes = file_path.read_bytes()[: max_chars * 4]
+        with file_path.open("rb") as handle:
+            raw_bytes = handle.read(max_chars * 4)
         excerpt = raw_bytes.decode("utf-8", errors="replace")[:max_chars]
         return json.dumps(
             {
